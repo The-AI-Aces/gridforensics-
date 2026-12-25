@@ -1,4 +1,4 @@
-import type { AnomalySignal, DiagnosisReport, InvestigationStep } from '../types/index.js';
+import type { AnomalySignal, DraftDiagnosisReport, InvestigationStep } from '../types/index.js';
 import type { AuditLogger } from '../guardrails/auditLogger.js';
 import { READ_ONLY_TOOL_DEFINITIONS, type ReadOnlyToolSuite } from './tools.js';
 
@@ -91,7 +91,7 @@ function toDiagnosisReport(
   payload: LlmDiagnosisPayload,
   steps: InvestigationStep[],
   auditLogger: AuditLogger,
-): DiagnosisReport {
+): DraftDiagnosisReport {
   const score = Math.max(0, Math.min(100, Math.round(payload.confidenceScore)));
   const level = score >= 90 ? 'VERY_HIGH' : score >= 75 ? 'HIGH' : score >= 55 ? 'MEDIUM' : 'LOW';
   const now = new Date().toISOString();
@@ -170,7 +170,7 @@ export async function runGeminiInvestigation(
   apiKey: string,
   model = 'gemini-2.5-flash',
   onStep?: (step: InvestigationStep) => void,
-): Promise<DiagnosisReport> {
+): Promise<DraftDiagnosisReport> {
   const steps: InvestigationStep[] = [];
   let stepCounter = 0;
 
@@ -268,7 +268,7 @@ export async function runOpenAiInvestigation(
   baseUrl = 'https://api.openai.com/v1',
   model = 'gpt-4o-mini',
   onStep?: (step: InvestigationStep) => void,
-): Promise<DiagnosisReport> {
+): Promise<DraftDiagnosisReport> {
   const steps: InvestigationStep[] = [];
   let stepCounter = 0;
 

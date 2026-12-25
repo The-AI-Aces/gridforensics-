@@ -5,6 +5,7 @@ import type {
   ChangeEvent,
   ConfidenceBreakdown,
   DiagnosisReport,
+  DraftDiagnosisReport,
   EvidenceItem,
   HypothesisBranch,
   InvestigationStep,
@@ -59,7 +60,7 @@ export async function runDeterministicInvestigation(
   tools: ReadOnlyToolSuite,
   auditLogger: AuditLogger,
   onStep?: (step: InvestigationStep) => void,
-): Promise<DiagnosisReport> {
+): Promise<DraftDiagnosisReport> {
   const steps: InvestigationStep[] = [];
   let stepCounter = 0;
 

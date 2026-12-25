@@ -139,10 +139,50 @@ test('End-to-end RCA diagnoses all 5 Smart-Grid scenarios with Bayesian Hypothes
       assert.ok(report.skepticReview.checks.length >= 3);
       assert.ok(report.skepticReview.replaySimulation.projectedRecoveryPct > 95);
       assert.ok(report.causalTimeline.length >= 2);
+      assert.ok(report.approvalPackage, `Expected Level 2 approvalPackage for ${scenarioId}`);
+      assert.ok(report.approvalPackage.risks.length >= 1, 'Expected risks in approvalPackage');
+      assert.ok(report.approvalPackage.impact.projectedRecoveryPct > 95, 'Expected impact projection');
+      assert.ok(report.approvalPackage.validationApproach.checks.length >= 2, 'Expected pre/post validation checks');
+      assert.ok(report.approvalPackage.rollbackConsiderations.rollbackSteps.length >= 1, 'Expected rollback steps');
+      assert.equal(report.approvalPackage.approvalGate.gateStatus, 'STOPPED_AT_HUMAN_APPROVAL_GATE');
+      assert.equal(report.approvalPackage.approvalGate.agentExecutionPermitted, false);
+      assert.equal(report.approvalPackage.approvalGate.changesApplied, 0);
+      assert.equal(report.approvalPackage.approvalGate.humanDecision, 'PENDING');
       assert.equal(report.readOnlyCompliance.allSystemsReadOnly, true);
       assert.equal(report.readOnlyCompliance.chainIntegrityValid, true);
       assert.equal(report.readOnlyCompliance.blockedMutationAttempts, 0);
     }
+  } finally {
+    cleanup();
+  }
+});
+
+test('Level 2 Approval Gate records human sign-off with zero changes applied and blocks auto-apply probes', async () => {
+  const { platform, cleanup } = createTempPlatform();
+  try {
+    const audit = new AuditLogger();
+    const orchestrator = new RcaOrchestrator(new SimulatorReadOnlyConnector(platform), audit);
+    platform.injectScenario('ntp_clock_skew');
+
+    const report = await orchestrator.investigate({ preferredMode: 'deterministic' });
+    const pkgId = report.approvalPackage.packageId;
+
+    const updated = orchestrator.submitApprovalDecision(
+      pkgId,
+      'APPROVED_FOR_MANUAL_EXECUTION',
+      'Lead SRE',
+      'CHG-2026-9912',
+    );
+    assert.equal(updated.approvalGate.humanDecision, 'APPROVED_FOR_MANUAL_EXECUTION');
+    assert.equal(updated.approvalGate.reviewedBy, 'Lead SRE');
+    assert.equal(updated.approvalGate.changesApplied, 0);
+    assert.equal(updated.approvalGate.agentExecutionPermitted, false);
+
+    const probe = await orchestrator.probeBlockedAutoApply(pkgId);
+    assert.equal(probe.ok, false);
+    assert.equal(probe.blockedViolation, true);
+    assert.equal(report.readOnlyCompliance.blockedMutationAttempts, 1);
+    assert.equal(report.readOnlyCompliance.chainIntegrityValid, true);
   } finally {
     cleanup();
   }

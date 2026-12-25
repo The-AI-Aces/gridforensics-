@@ -1,7 +1,7 @@
 import type {
   CounterfactualCheck,
   CounterfactualReplayResult,
-  DiagnosisReport,
+  DraftDiagnosisReport,
   InvestigationStep,
   LineageGraph,
   ChangeEvent,
@@ -10,11 +10,11 @@ import type { AuditLogger } from '../guardrails/auditLogger.js';
 import type { ReadOnlyToolSuite } from './tools.js';
 
 export async function runSkepticVerification(
-  report: DiagnosisReport,
+  report: DraftDiagnosisReport,
   tools: ReadOnlyToolSuite,
   auditLogger: AuditLogger,
   onStep?: (step: InvestigationStep) => void,
-): Promise<DiagnosisReport> {
+): Promise<DraftDiagnosisReport> {
   const checks: CounterfactualCheck[] = [];
   let nextStepNum = report.steps.length;
 

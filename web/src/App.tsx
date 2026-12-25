@@ -3,6 +3,7 @@ import {
   Activity,
   ArrowRight,
   GitBranch,
+  Lock,
   Play,
   Radio,
   RotateCcw,
@@ -12,6 +13,7 @@ import {
   SlidersHorizontal,
   Sparkles,
 } from 'lucide-react';
+import { ApprovalPackageView } from './components/ApprovalPackageView';
 import { AuditLedger } from './components/AuditLedger';
 import { DiagnosisCard } from './components/DiagnosisCard';
 import { InvestigationTimeline } from './components/InvestigationTimeline';
@@ -19,6 +21,7 @@ import { LineageGraph } from './components/LineageGraph';
 import { TelemetryPanel } from './components/TelemetryPanel';
 import type {
   AnomalySignal,
+  ApprovalPackage,
   AuditEntry,
   DiagnosisReport,
   InvestigationStep,
@@ -28,7 +31,7 @@ import type {
   ScenarioDefinition,
 } from './types';
 
-type Tab = 'observatory' | 'diagnosis' | 'audit' | 'logs';
+type Tab = 'observatory' | 'diagnosis' | 'approval' | 'audit' | 'logs';
 
 export function App() {
   const [tab, setTab] = useState<Tab>('observatory');
@@ -344,6 +347,9 @@ export function App() {
         <button className={`tab-btn ${tab === 'diagnosis' ? 'active' : ''}`} onClick={() => setTab('diagnosis')}>
           <Sparkles size={15} /> Diagnosis &amp; Hypothesis Tree {report ? `(${report.confidence.overall}%)` : ''}
         </button>
+        <button className={`tab-btn ${tab === 'approval' ? 'active' : ''}`} onClick={() => setTab('approval')}>
+          <Lock size={15} /> Approval Gate {report ? `(${report.approvalPackage.approvalGate.humanDecision})` : ''}
+        </button>
         <button className={`tab-btn ${tab === 'audit' ? 'active' : ''}`} onClick={() => setTab('audit')}>
           <ShieldCheck size={15} /> Read-Only Audit ({compliance.totalToolCalls})
         </button>
@@ -370,15 +376,21 @@ export function App() {
               <div style={{ flex: 1, minWidth: 280 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6, flexWrap: 'wrap' }}>
                   <span className="pill readonly">Diagnosis Ready · {report.confidence.overall}% Confidence</span>
+                  <span className="pill warn">Stopped at Approval Gate · 0 Changes Applied</span>
                   <span className="mono" style={{ fontSize: 13, fontWeight: 700, color: '#dc2626' }}>
                     Origin: {report.where.rootCauseService}
                   </span>
                 </div>
                 <div style={{ fontSize: 14.5, color: '#14171f', fontWeight: 500 }}>{report.whatWentWrong}</div>
               </div>
-              <button className="btn btn-primary" onClick={() => setTab('diagnosis')}>
-                View Full Hypothesis Tree &amp; Evidence <ArrowRight size={14} />
-              </button>
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                <button className="btn" onClick={() => setTab('diagnosis')}>
+                  Diagnosis &amp; Evidence <ArrowRight size={14} />
+                </button>
+                <button className="btn btn-primary" onClick={() => setTab('approval')}>
+                  Review Approval Package <ArrowRight size={14} />
+                </button>
+              </div>
             </div>
           )}
 
@@ -415,6 +427,16 @@ export function App() {
       )}
 
       {tab === 'diagnosis' && <DiagnosisCard report={report} />}
+
+      {tab === 'approval' && (
+        <ApprovalPackageView
+          report={report}
+          onPackageUpdated={(pkg: ApprovalPackage) =>
+            setReport((prev) => (prev ? { ...prev, approvalPackage: pkg } : prev))
+          }
+          onAuditRefresh={refreshAudit}
+        />
+      )}
 
       {tab === 'audit' && (
         <AuditLedger entries={auditEntries} compliance={compliance} onRefresh={refreshAudit} />

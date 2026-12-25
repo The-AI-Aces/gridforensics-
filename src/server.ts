@@ -182,6 +182,51 @@ export function createApp() {
     res.json({ investigations: orchestrator.getHistory() });
   });
 
+  // Level 2: Remediation & Human Approval Gate APIs
+  app.get('/api/approvals', (_req, res) => {
+    res.json({ approvals: orchestrator.getApprovalPackages() });
+  });
+
+  app.post('/api/approvals/:packageId/decision', (req, res) => {
+    const schema = z.object({
+      decision: z.enum(['APPROVED_FOR_MANUAL_EXECUTION', 'REJECTED']),
+      reviewedBy: z.string().min(1).max(80),
+      reviewerNotes: z.string().max(600).optional(),
+    });
+    const parsed = schema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.flatten() });
+      return;
+    }
+
+    try {
+      const approvalPackage = orchestrator.submitApprovalDecision(
+        req.params.packageId,
+        parsed.data.decision,
+        parsed.data.reviewedBy,
+        parsed.data.reviewerNotes,
+      );
+      broadcast('approval_updated', approvalPackage);
+      res.json({
+        approvalPackage,
+        changesApplied: 0,
+        note: 'Decision recorded. No changes were applied by the agent; human operator retains manual execution control.',
+      });
+    } catch (err) {
+      res.status(404).json({ error: err instanceof Error ? err.message : 'Approval package not found' });
+    }
+  });
+
+  app.post('/api/approvals/:packageId/probe-auto-apply', async (req, res) => {
+    const result = await orchestrator.probeBlockedAutoApply(req.params.packageId);
+    res.json({
+      blocked: Boolean(result.blockedViolation),
+      changesApplied: 0,
+      result,
+      compliance: auditLogger.getComplianceSummary(),
+    });
+  });
+
   app.get('/api/audit', (req, res) => {
     const investigationId = typeof req.query.investigationId === 'string' ? req.query.investigationId : undefined;
     res.json({

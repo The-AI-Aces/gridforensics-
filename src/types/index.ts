@@ -92,7 +92,7 @@ export interface AuditEntry {
 
 export interface InvestigationStep {
   stepNumber: number;
-  phase: 'OBSERVE' | 'DETECT' | 'INVESTIGATE' | 'VERIFY' | 'DIAGNOSE';
+  phase: 'OBSERVE' | 'DETECT' | 'INVESTIGATE' | 'VERIFY' | 'DIAGNOSE' | 'RECOMMEND' | 'APPROVAL_GATE';
   timestamp: string;
   thought: string;
   toolCall?: {
@@ -174,6 +174,77 @@ export interface CausalTimelineEvent {
   detail: string;
 }
 
+export interface RemediationRisk {
+  id: string;
+  severity: 'LOW' | 'MEDIUM' | 'HIGH';
+  risk: string;
+  mitigation: string;
+}
+
+export interface RemediationImpact {
+  targetService: string;
+  blastRadiusServices: string[];
+  projectedRecoveryPct: number;
+  affectedMetersCount: number;
+  affectedMegawattsAtRisk: number;
+  estimatedExecutionWindow: string;
+  operationalImpactSummary: string;
+}
+
+export interface ValidationCheck {
+  phase: 'PRE_CHECK' | 'POST_CHECK';
+  description: string;
+  readOnlyProbe: string;
+  expectedPassCondition: string;
+}
+
+export interface RemediationValidation {
+  approachSummary: string;
+  checks: ValidationCheck[];
+  soakWindowMinutes: number;
+  successCriteria: string[];
+}
+
+export interface RollbackPlan {
+  triggerConditions: string[];
+  rollbackSteps: string[];
+  recoveryTimeObjective: string;
+  statePreservationGuarantee: string;
+}
+
+export interface ApprovalGateState {
+  gateStatus: 'STOPPED_AT_HUMAN_APPROVAL_GATE';
+  agentExecutionPermitted: false;
+  changesApplied: 0;
+  requiredApproverRoles: string[];
+  humanDecision: 'PENDING' | 'APPROVED_FOR_MANUAL_EXECUTION' | 'REJECTED';
+  reviewedBy?: string;
+  reviewedAt?: string;
+  reviewerNotes?: string;
+}
+
+export interface ApprovalPackage {
+  packageId: string;
+  investigationId: string;
+  createdAt: string;
+  title: string;
+  targetService: string;
+  changeType: string;
+  remediationSummary: string;
+  proposedDryRunSteps: Array<{
+    order: number;
+    label: string;
+    commandOrAction: string;
+    executionMode: 'DRY_RUN_ONLY_HUMAN_EXECUTES';
+  }>;
+  risks: RemediationRisk[];
+  impact: RemediationImpact;
+  validationApproach: RemediationValidation;
+  rollbackConsiderations: RollbackPlan;
+  approvalGate: ApprovalGateState;
+  packageDigestSha256: string;
+}
+
 export interface DiagnosisReport {
   investigationId: string;
   completedAt: string;
@@ -197,6 +268,7 @@ export interface DiagnosisReport {
     action: string;
     note: string;
   }[];
+  approvalPackage: ApprovalPackage;
   readOnlyCompliance: {
     totalToolCalls: number;
     blockedMutationAttempts: number;
@@ -206,6 +278,8 @@ export interface DiagnosisReport {
   };
   steps: InvestigationStep[];
 }
+
+export type DraftDiagnosisReport = Omit<DiagnosisReport, 'approvalPackage'>;
 
 export interface ScenarioDefinition {
   id: string;

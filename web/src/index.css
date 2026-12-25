@@ -391,6 +391,8 @@ pre,
 .phase-INVESTIGATE { background: #ede9fe; color: #6d28d9; }
 .phase-VERIFY { background: var(--amber-soft); color: var(--amber); border: 1px solid rgba(180, 83, 9, 0.25); }
 .phase-DIAGNOSE { background: var(--emerald-soft); color: var(--emerald); }
+.phase-RECOMMEND { background: var(--cobalt-soft); color: var(--cobalt); }
+.phase-APPROVAL_GATE { background: var(--vermilion-soft); color: var(--vermilion); border: 1px solid rgba(220, 38, 38, 0.3); }
 
 .evidence-box {
   padding: 16px 18px;

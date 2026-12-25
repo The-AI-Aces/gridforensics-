@@ -1,12 +1,19 @@
 import { randomUUID } from 'node:crypto';
-import type { AnomalySignal, DiagnosisReport, InvestigationStep } from '../types/index.js';
+import type {
+  AnomalySignal,
+  ApprovalPackage,
+  DiagnosisReport,
+  DraftDiagnosisReport,
+  InvestigationStep,
+} from '../types/index.js';
 import type { AuditLogger } from '../guardrails/auditLogger.js';
 import type { ReadOnlyConnector } from '../connectors/types.js';
 import { SignalDetector } from './detector.js';
-import { ReadOnlyToolSuite } from './tools.js';
+import { ReadOnlyToolSuite, type ExecutedToolResult } from './tools.js';
 import { runDeterministicInvestigation } from './deterministicReasoner.js';
 import { runGeminiInvestigation, runOpenAiInvestigation } from './llmClient.js';
 import { runSkepticVerification } from './skepticVerifier.js';
+import { buildApprovalPackage } from './remediationPlanner.js';
 
 export interface InvestigationOptions {
   signal?: AnomalySignal;
@@ -40,6 +47,45 @@ export class RcaOrchestrator {
     return this.history;
   }
 
+  public getApprovalPackages(): ApprovalPackage[] {
+    return this.history.map((r) => r.approvalPackage);
+  }
+
+  public submitApprovalDecision(
+    packageId: string,
+    decision: 'APPROVED_FOR_MANUAL_EXECUTION' | 'REJECTED',
+    reviewedBy: string,
+    reviewerNotes?: string,
+  ): ApprovalPackage {
+    const report = this.history.find((r) => r.approvalPackage.packageId === packageId);
+    if (!report) {
+      throw new Error(`Approval package "${packageId}" not found.`);
+    }
+
+    // Policy invariant: even upon human approval, the agent NEVER executes changes;
+    // changesApplied remains 0 and agentExecutionPermitted remains false.
+    report.approvalPackage.approvalGate.humanDecision = decision;
+    report.approvalPackage.approvalGate.reviewedBy = reviewedBy.trim() || 'Human Operator';
+    report.approvalPackage.approvalGate.reviewedAt = new Date().toISOString();
+    report.approvalPackage.approvalGate.reviewerNotes = reviewerNotes?.trim() || undefined;
+
+    return report.approvalPackage;
+  }
+
+  public async probeBlockedAutoApply(packageId: string): Promise<ExecutedToolResult> {
+    const report = this.history.find((r) => r.approvalPackage.packageId === packageId);
+    const invId = report?.investigationId ?? 'approval_gate_probe';
+    // Attempt an unauthorized mutation/execution tool — ReadOnlyToolSuite strictly blocks and SHA-256 audits it
+    const res = await this.tools.execute(invId, 'execute_remediation_change', {
+      packageId,
+      targetService: report?.where.rootCauseService ?? 'unknown',
+    });
+    if (report) {
+      report.readOnlyCompliance = this.auditLogger.getComplianceSummary(invId);
+    }
+    return res;
+  }
+
   public async investigate(options: InvestigationOptions = {}): Promise<DiagnosisReport> {
     const investigationId = `inv_${randomUUID().slice(0, 8)}`;
 
@@ -57,12 +103,12 @@ export class RcaOrchestrator {
     const geminiKey = process.env.GEMINI_API_KEY?.trim();
     const openAiKey = process.env.OPENAI_API_KEY?.trim();
 
-    let report: DiagnosisReport | null = null;
+    let draft: DraftDiagnosisReport | null = null;
 
     // Phase 2 & 3: Hybrid AI / Deterministic Read-Only Investigation
     if ((mode === 'gemini' || mode === 'auto') && geminiKey) {
       try {
-        report = await runGeminiInvestigation(
+        draft = await runGeminiInvestigation(
           investigationId,
           targetSignal,
           this.tools,
@@ -72,13 +118,13 @@ export class RcaOrchestrator {
           options.onStep,
         );
       } catch (err) {
-        console.warn('[SentinelRCA] Gemini API unavailable/failed, falling back to deterministic engine:', err);
+        console.warn('[GridForensics] Gemini API unavailable/failed, falling back to deterministic engine:', err);
       }
     }
 
-    if (!report && (mode === 'openai' || mode === 'auto') && openAiKey) {
+    if (!draft && (mode === 'openai' || mode === 'auto') && openAiKey) {
       try {
-        report = await runOpenAiInvestigation(
+        draft = await runOpenAiInvestigation(
           investigationId,
           targetSignal,
           this.tools,
@@ -89,12 +135,12 @@ export class RcaOrchestrator {
           options.onStep,
         );
       } catch (err) {
-        console.warn('[SentinelRCA] OpenAI API unavailable/failed, falling back to deterministic engine:', err);
+        console.warn('[GridForensics] OpenAI API unavailable/failed, falling back to deterministic engine:', err);
       }
     }
 
-    if (!report) {
-      report = await runDeterministicInvestigation(
+    if (!draft) {
+      draft = await runDeterministicInvestigation(
         investigationId,
         targetSignal,
         this.tools,
@@ -104,13 +150,16 @@ export class RcaOrchestrator {
     }
 
     // Phase 2.5: Adversarial Skeptic & Counterfactual Verification Pass (strictly read-only)
-    report = await runSkepticVerification(report, this.tools, this.auditLogger, options.onStep);
+    draft = await runSkepticVerification(draft, this.tools, this.auditLogger, options.onStep);
 
-    this.history.unshift(report);
+    // Level 2 Phase 4: Remediation Recommendation & Approval Package (HARD STOP at Human Approval Gate)
+    const finalReport = buildApprovalPackage(draft, options.onStep);
+
+    this.history.unshift(finalReport);
     if (this.history.length > 25) {
       this.history.length = 25;
     }
 
-    return report;
+    return finalReport;
   }
 }

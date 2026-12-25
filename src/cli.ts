@@ -49,6 +49,14 @@ async function main() {
           console.log(`  • [${ck.outcome}] ${ck.question} -> ${ck.finding}`);
         }
       }
+      if (report.approvalPackage) {
+        const pkg = report.approvalPackage;
+        console.log(`\n[LEVEL 2 REMEDIATION & APPROVAL PACKAGE: ${pkg.packageId}]`);
+        console.log(`  Title: ${pkg.title}`);
+        console.log(`  Gate Status: ${pkg.approvalGate.gateStatus} | Changes Applied: ${pkg.approvalGate.changesApplied}`);
+        console.log(`  Risks: ${pkg.risks.length} | Validation Checks: ${pkg.validationApproach.checks.length} | Rollback RTO: ${pkg.rollbackConsiderations.recoveryTimeObjective}`);
+        console.log(`  Impact: ${pkg.impact.operationalImpactSummary}`);
+      }
       console.log(
         `\n[READ-ONLY COMPLIANCE]\n  Tool calls: ${report.readOnlyCompliance.totalToolCalls} | Blocked mutations: ${report.readOnlyCompliance.blockedMutationAttempts} | All Read-Only: ${report.readOnlyCompliance.allSystemsReadOnly} | Audit Chain Valid: ${report.readOnlyCompliance.chainIntegrityValid ?? true}`,
       );
